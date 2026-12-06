@@ -69,6 +69,11 @@ public final class DungeonListener implements Listener {
             return;
         }
         if (d.isGuard(b) && d.state == Dungeon.State.ACTIVE) {
+            if (mgr.sealed(d) && !p.hasPermission(BYPASS)) {
+                e.setCancelled(true);
+                plugin.msg().send(p, "core-sealed", "count", d.sentries);
+                return;
+            }
             e.setDropItems(false);
             e.setExpToDrop(0);
             mgr.open(d, p);
@@ -390,6 +395,7 @@ public final class DungeonListener implements Listener {
 
     private void handleExplosion(List<Block> blocks, Entity source, Location at) {
         Set<Dungeon> toOpen = new LinkedHashSet<>();
+        Set<Dungeon> sealedHit = new LinkedHashSet<>();
         Iterator<Block> it = blocks.iterator();
         while (it.hasNext()) {
             Block b = it.next();
@@ -402,7 +408,11 @@ public final class DungeonListener implements Listener {
             if (d.isGuard(b)) {
                 it.remove();
                 if (opens && d.state == Dungeon.State.ACTIVE) {
-                    toOpen.add(d);
+                    if (mgr.sealed(d)) {
+                        sealedHit.add(d);
+                    } else {
+                        toOpen.add(d);
+                    }
                 }
             } else if (d.chestAt(b) != null || (l != null && !l.wgMode && !mgr.canModify(d, "tnt"))) {
                 it.remove();
@@ -420,13 +430,22 @@ public final class DungeonListener implements Listener {
                 }
                 double radius = l.raw.getDouble("explosion-trigger-radius", 0.0);
                 if (radius > 0 && mgr.guardLocation(d).distanceSquared(at) <= radius * radius) {
-                    toOpen.add(d);
+                    if (mgr.sealed(d)) {
+                        sealedHit.add(d);
+                    } else {
+                        toOpen.add(d);
+                    }
                 }
             }
         }
         Player who = null;
         if (source instanceof TNTPrimed t && t.getSource() instanceof Player pl) {
             who = pl;
+        }
+        for (Dungeon d : sealedHit) {
+            if (who != null) {
+                plugin.msg().send(who, "core-sealed", "count", d.sentries);
+            }
         }
         for (Dungeon d : toOpen) {
             mgr.open(d, who);
@@ -446,6 +465,9 @@ public final class DungeonListener implements Listener {
         Dungeon d = mgr.dungeons().get(id);
         if (d == null) {
             return;
+        }
+        if (pdc.has(plugin.items().sentry, PersistentDataType.BYTE)) {
+            mgr.mechanics().sentryDied(d, le);
         }
         if (pdc.has(plugin.items().clearDrops, PersistentDataType.BYTE)) {
             e.getDrops().clear();

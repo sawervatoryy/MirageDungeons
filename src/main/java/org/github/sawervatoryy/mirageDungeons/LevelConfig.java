@@ -1,6 +1,7 @@
 package org.github.sawervatoryy.mirageDungeons;
 
 import org.bukkit.Material;
+import org.bukkit.Particle;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.configuration.ConfigurationSection;
@@ -56,8 +57,34 @@ public final class LevelConfig {
         public List<DropSpec> drops = new ArrayList<>();
     }
 
+    /** Уникальные механики уровня (секция mechanics). */
+    public enum MechType { ARROW_RAIN, PULSE, REINFORCEMENTS, LIGHTNING, SENTRIES, AMBIENT }
+
+    public static final class Mechanic {
+        public MechType type;
+        public EnumSet<Dungeon.State> phases = EnumSet.of(Dungeon.State.ACTIVE);
+        public int interval = 10;
+        public double radius = 20;
+        public double chance = 100;
+        public int amount = 1;
+        public int maxAlive = 4;
+        public double damage = 0;
+        public double push = 0;
+        public double height = 12;
+        public double spread = 3;
+        public boolean seal = true;
+        public MobSpec mob;
+        public List<PotionEffect> effects = new ArrayList<>();
+        public Particle particle;
+        public int particleCount = 10;
+        public String sound = "";
+    }
+
     public int id;
     public YamlConfiguration raw;
+    public int rgHeightAbove = -1;
+    public int rgDepthBelow = -1;
+    public List<Mechanic> mechanics = new ArrayList<>();
     public final List<String> warnings = new ArrayList<>();
 
     public boolean enabled = true;
@@ -240,6 +267,14 @@ public final class LevelConfig {
         l.maxActive = m.getInt("max-active", 0);
         l.sink = m.getInt("sink", 0);
         l.rgRadius = Math.max(1, m.getInt("rg-radius", 10));
+        l.rgHeightAbove = m.getInt("rg-height-above", -1);
+        l.rgDepthBelow = m.getInt("rg-depth-below", -1);
+        for (Map<?, ?> mm : m.getMapList("mechanics")) {
+            Mechanic mc = mechanic(mm, w);
+            if (mc != null) {
+                l.mechanics.add(mc);
+            }
+        }
         l.mimicChance = m.getDouble("mimic-chance", 0);
         l.lockedPercent = m.getDouble("locked-chests-percent", 0);
         l.openDelay = m.getInt("open-delay", 0);
@@ -526,7 +561,82 @@ public final class LevelConfig {
         return out;
     }
 
-    private static MobSpec mob(Map<?, ?> m, List<String> warn) {
+    private static boolean bool(Object o, boolean def) {
+        return o == null ? def : Boolean.parseBoolean(String.valueOf(o));
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Mechanic mechanic(Map<?, ?> mm, List<String> warn) {
+        Object t = mm.get("type");
+        MechType type = en(MechType.class, t == null ? "" : String.valueOf(t), null);
+        if (type == null) {
+            warn.add("mechanics: неизвестный тип " + t + " (доступны: ARROW_RAIN, PULSE, REINFORCEMENTS, LIGHTNING, SENTRIES, AMBIENT)");
+            return null;
+        }
+        Mechanic x = new Mechanic();
+        x.type = type;
+        boolean always = type == MechType.PULSE || type == MechType.LIGHTNING || type == MechType.AMBIENT;
+        x.phases = always
+                ? EnumSet.of(Dungeon.State.ACTIVE, Dungeon.State.COUNTDOWN, Dungeon.State.OPEN)
+                : EnumSet.of(Dungeon.State.ACTIVE);
+        if (mm.get("phases") instanceof List<?> pl) {
+            EnumSet<Dungeon.State> set = EnumSet.noneOf(Dungeon.State.class);
+            for (Object o : pl) {
+                Dungeon.State st = en(Dungeon.State.class, String.valueOf(o), null);
+                if (st == null) {
+                    warn.add("mechanics " + type + ": неизвестная фаза " + o);
+                } else {
+                    set.add(st);
+                }
+            }
+            if (!set.isEmpty()) {
+                x.phases = set;
+            }
+        }
+        x.interval = Math.max(1, num(mm.get("interval"), type == MechType.AMBIENT ? 1 : 10).intValue());
+        x.radius = Math.max(1, num(mm.get("radius"), 20).doubleValue());
+        x.chance = num(mm.get("chance"), 100).doubleValue();
+        x.amount = Math.max(1, num(mm.get("amount"), 1).intValue());
+        x.maxAlive = Math.max(1, num(mm.get("max-alive"), 4).intValue());
+        x.damage = Math.max(0, num(mm.get("damage"), 0).doubleValue());
+        x.push = Math.max(0, num(mm.get("push"), 0).doubleValue());
+        x.height = Math.max(3, num(mm.get("height"), 12).doubleValue());
+        x.spread = Math.max(0, num(mm.get("spread"), 3).doubleValue());
+        x.seal = bool(mm.get("seal"), true);
+        x.particleCount = Math.max(1, num(mm.get("particle-count"), 10).intValue());
+        x.sound = mm.get("sound") == null ? "" : String.valueOf(mm.get("sound"));
+        if (mm.get("effects") instanceof List<?> el) {
+            List<String> lines = new ArrayList<>();
+            for (Object o : el) {
+                lines.add(String.valueOf(o));
+            }
+            x.effects = effects(lines, 60, warn);
+        }
+        Object pn = mm.get("particle");
+        if (pn != null && !String.valueOf(pn).isBlank()) {
+            try {
+                Particle p = (Particle) Enum.valueOf((Class) Particle.class, String.valueOf(pn).trim().toUpperCase());
+                if (p.getDataType() != Void.class) {
+                    warn.add("mechanics " + type + ": частица " + pn + " требует доп. данных, выберите другую");
+                } else {
+                    x.particle = p;
+                }
+            } catch (IllegalArgumentException e) {
+                warn.add("mechanics " + type + ": неизвестная частица " + pn);
+            }
+        }
+        if (type == MechType.REINFORCEMENTS || type == MechType.SENTRIES) {
+            if (mm.get("mob") instanceof Map<?, ?> mob) {
+                x.mob = mob(mob, warn);
+            } else {
+                warn.add("mechanics " + type + ": не задан моб (поле mob: { type: ZOMBIE, health: 20, ... })");
+                return null;
+            }
+        }
+        return x;
+    }
+
+    static MobSpec mob(Map<?, ?> m, List<String> warn) {
         MobSpec spec = new MobSpec();
         Object t = m.get("type");
         spec.type = en(EntityType.class, t == null ? "ZOMBIE" : String.valueOf(t), null);

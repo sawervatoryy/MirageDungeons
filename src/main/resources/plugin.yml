@@ -1,5 +1,5 @@
 name: MirageDungeons
-version: '${version}'
+version: 'v0.1.2'
 main: org.github.sawervatoryy.mirageDungeons.MirageDungeons
 api-version: '1.21'
 load: POSTWORLD

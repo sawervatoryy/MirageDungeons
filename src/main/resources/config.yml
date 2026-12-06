@@ -1,5 +1,5 @@
 # ======================================================================
-#  MirageDungeons — сокровищницы для рейда (5 уровней)
+#  MirageDungeons v0.1.2 — сокровищницы для рейда (5 уровней)
 #  Цвета в тексте: &f (белый), &b (голубой), также &#RRGGBB
 #
 #  КАК УСТРОЕНА НАСТРОЙКА
@@ -82,8 +82,15 @@ biome-whitelist: []
 biome-blacklist: []
 
 # ------------------------------------------------------------ регион, сундуки, лут (можно в уровне)
-# Радиус защищённого региона от центра схематики (по высоте регион на весь мир)
+# Радиус защищённого региона от центра схематики
 rg-radius: 10
+# Высота региона над схематикой:
+#   -1 — регион на всю высоту мира (как было до v0.1.2): над данжем ничего не построить
+#    0 — регион кончается на верхнем слое схематики: выше крыши можно строиться, подводить TNT и взрывать сверху
+#    N — регион поднимается над крышей на N блоков
+rg-height-above: 0
+# Глубина региона под схематикой: -1 — до дна мира (подкоп снизу запрещён), N — на N блоков ниже схематики
+rg-depth-below: -1
 # Какие блоки считаются сундуками данжа (должны быть контейнерами)
 chest-blocks: [CHEST, TRAPPED_CHEST, BARREL]
 # random — случайные слоты, default — по порядку с 0-го
@@ -243,6 +250,22 @@ worldguard:
     - "interact allow"
     - "chest-access allow"
 
+# ------------------------------------------------------------ уникальные механики уровней
+# Список механик уровня. Задаётся внутри уровня (levels.N.mechanics), списки заменяются целиком.
+# Общие поля: type, phases [ACTIVE, COUNTDOWN, OPEN], interval (секунд), radius (блоков от ядра),
+#             chance (% срабатывания), sound "имя:громкость:высота". Все механики работают, только если рядом есть игроки.
+#
+#  ARROW_RAIN     — стрелы падают на игроков сверху (по умолчанию фаза ACTIVE). Под крышей безопасно.
+#                   amount — стрел на игрока, height — высота падения, spread — разброс, damage — урон стрелы
+#  PULSE          — волна от ядра: кольцо частиц, push (отбрасывание), damage, effects ["ТИП:тики:уровень"], particle
+#  REINFORCEMENTS — подкрепления (по умолчанию ACTIVE): mob { как у стража }, amount за раз, max-alive одновременно, particle
+#  LIGHTNING      — молнии рядом со случайным игроком, damage тем, кто рядом под открытым небом, spread — разброс
+#  SENTRIES       — стражи печати: появляются вместе с данжем, пока живы — ядро нельзя разрушить
+#                   (ни ломанием, ни взрывом). mob { ... }, amount, radius (как далеко уходят от ядра), seal: true|false
+#  AMBIENT        — частицы вокруг ядра: particle, particle-count, spread
+# Поле mob — те же параметры, что у стража: type, health, name, helmet, weapon, effects, drops...
+mechanics: []
+
 # ------------------------------------------------------------ мимики и ловушки
 mimic:
   type: ZOMBIE
@@ -281,8 +304,8 @@ key:
 
 # ------------------------------------------------------------ события
 # Что происходит при событиях. Все поля необязательны.
-# События: spawn, open, countdown-done, chest-open, unlock, loot-complete, boss-death, mimic, trap
-#   (open — рейд: уничтожено ядро; chest-open — сундук открыт впервые)
+# События: spawn, open, countdown-done, chest-open, unlock, loot-complete, boss-death, mimic, trap, seal-broken
+#   (open — рейд: уничтожено ядро; chest-open — сундук открыт впервые; seal-broken — убит последний страж печати)
 # Поля события:
 #   enabled: true|false
 #   sounds: ["имя:громкость:высота:цель"]   цель: here | player | world | all (имя без minecraft:)
@@ -333,6 +356,11 @@ events:
   trap:
     sounds:
       - "entity.arrow.shoot:1:0.8:here"
+  seal-broken:
+    sounds:
+      - "block.beacon.deactivate:2:1:here"
+    particles:
+      - "END_ROD:40:0.8:1.0:0.8:0.2"
   boss-death:
     broadcast:
       - "&b⚠ &fИгрок &b{player}&f победил босса сокровищницы {level}&f!"
@@ -376,6 +404,9 @@ levels:
     auto-chests: { enabled: true, count: "3-4" }
     guard-block: LODESTONE            # Магнетит
     guard-block-name: "Магнетит"
+    mechanics:                        # Склеп: мертвецы встают из могил, вокруг ядра дрейфуют души
+      - { type: REINFORCEMENTS, interval: 25, radius: 22, amount: 2, max-alive: 4, particle: SOUL, sound: "entity.zombie.ambient:1:0.6", mob: { type: ZOMBIE, health: 20, name: "&fВосставший мертвец" } }
+      - { type: AMBIENT, particle: SOUL, particle-count: 6, spread: 3 }
     loot-amount: "5-10"
     spawn-weight: 40
     mimic-chance: 10
@@ -405,6 +436,9 @@ levels:
     auto-chests: { enabled: true, count: "4-6" }
     guard-block: RESPAWN_ANCHOR       # Якорь возрождения
     guard-block-name: "Якорь возрождения"
+    mechanics:                        # Бастион: обстрел с башен — прячьтесь под крышей
+      - { type: ARROW_RAIN, interval: 9, radius: 20, amount: 4, height: 14, spread: 3, damage: 2.5, sound: "entity.arrow.shoot:0.8:0.7" }
+      - { type: AMBIENT, particle: LARGE_SMOKE, particle-count: 5, spread: 2.5 }
     loot-amount: "10-15"
     spawn-weight: 30
     mimic-chance: 12
@@ -438,6 +472,9 @@ levels:
     auto-chests: { enabled: true, count: "5-7" }
     guard-block: CRYING_OBSIDIAN      # Плачущий обсидиан
     guard-block-name: "Плачущий обсидиан"
+    mechanics:                        # Логово: ядро запечатано, пока живы два стража печати
+      - { type: SENTRIES, amount: 2, seal: true, radius: 18, mob: { type: WITHER_SKELETON, health: 70, name: "&bСтраж печати", weapon: STONE_SWORD, helmet: IRON_HELMET, glowing: true } }
+      - { type: AMBIENT, particle: PORTAL, particle-count: 20, spread: 2 }
     loot-amount: "12-18"
     spawn-weight: 20
     mimic-chance: 10
@@ -475,6 +512,9 @@ levels:
     auto-chests: { enabled: true, count: "6-8" }
     guard-block: BEACON               # Маяк
     guard-block-name: "Маяк"
+    mechanics:                        # Святилище: пульс маяка отбрасывает и замедляет штурмующих
+      - { type: PULSE, interval: 14, radius: 13, push: 1.1, damage: 2, particle: END_ROD, sound: "block.beacon.power_select:1.5:0.6", effects: ["SLOWNESS:60:1", "WEAKNESS:80:0"] }
+      - { type: AMBIENT, particle: END_ROD, particle-count: 8, spread: 2 }
     loot-amount: "15-20"
     spawn-weight: 8
     mimic-chance: 8
@@ -515,6 +555,11 @@ levels:
     auto-chests: { enabled: true, count: "8-10", min-layer: 13 }
     guard-block: SCULK_SHRIEKER       # Крикун бездны (вместо незеритового блока)
     guard-block-name: "Крикун бездны"
+    mechanics:                        # Королевская: гвардия печати, грозовые разряды и призрачные лучники
+      - { type: SENTRIES, amount: 3, seal: true, radius: 20, mob: { type: WITHER_SKELETON, health: 120, name: "&bКоролевский гвардеец", weapon: NETHERITE_SWORD, helmet: NETHERITE_HELMET, chestplate: NETHERITE_CHESTPLATE, glowing: true, effects: ["RESISTANCE:6000:0"] } }
+      - { type: LIGHTNING, interval: 11, radius: 24, damage: 5, spread: 4, sound: "entity.lightning_bolt.thunder:0.6:1.4" }
+      - { type: REINFORCEMENTS, interval: 30, radius: 24, amount: 2, max-alive: 5, particle: SCULK_SOUL, mob: { type: SKELETON, health: 40, name: "&fПризрачный лучник", helmet: DIAMOND_HELMET } }
+      - { type: AMBIENT, particle: SCULK_SOUL, particle-count: 6, spread: 3 }
     loot-amount: "20-27"
     spawn-weight: 2
     max-active: 1                     # одновременно только одна на мир

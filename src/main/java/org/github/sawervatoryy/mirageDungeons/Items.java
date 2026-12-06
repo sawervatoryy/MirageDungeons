@@ -26,6 +26,7 @@ public final class Items {
     public final NamespacedKey drops;
     public final NamespacedKey exp;
     public final NamespacedKey clearDrops;
+    public final NamespacedKey sentry;
     private final MirageDungeons plugin;
 
     public Items(MirageDungeons plugin) {
@@ -38,6 +39,7 @@ public final class Items {
         this.mimic = new NamespacedKey(plugin, "mimic");
         this.cooldown = new NamespacedKey(plugin, "compass_until");
         this.drops = new NamespacedKey(plugin, "mob_drops");
+        this.sentry = new NamespacedKey(plugin, "sentry");
         this.exp = new NamespacedKey(plugin, "mob_exp");
         this.clearDrops = new NamespacedKey(plugin, "mob_clear_drops");
     }

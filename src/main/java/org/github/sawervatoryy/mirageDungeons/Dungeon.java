@@ -48,6 +48,8 @@ public final class Dungeon {
     public long openedAt;
     public long lootedAt;
     public int keysToDrop;
+    /** Сколько стражей печати ещё живо (пока > 0, ядро запечатано). */
+    public int sentries;
     public UUID boss;
     public final List<ChestInfo> chests = new ArrayList<>();
 

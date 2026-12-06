@@ -21,7 +21,7 @@ info:
 
 # --- справка
 help:
-  - "&b&lMirageDungeons &fv0.1"
+  - "&b&lMirageDungeons &fv0.1.2"
   - "&b/randomdang spawn <random|1-5|dang1> [мир|here] &f— создать данж"
   - "&b/randomdang list &f— список данжей"
   - "&b/randomdang info <id> &f— подробности о данже"
@@ -128,3 +128,8 @@ gui-entry-lore:
 antigrief-denied: "Здесь нельзя лить лаву и воду или ставить блоки для защиты ядра."
 open-cmd-ok: "Рейд данжа &b{id}&f имитирован: ядро уничтожено."
 open-cmd-bad: "Этот данж уже вскрыт."
+
+# --- печать ядра (стражи печати, механика SENTRIES)
+core-sealed: "Ядро запечатано! Сначала уничтожьте стражей печати: осталось &b{count}&f."
+seal-guard-down: "Страж печати повержен. Осталось: &b{count}&f."
+seal-broken: "Печать с ядра снята — теперь его можно разрушить!"

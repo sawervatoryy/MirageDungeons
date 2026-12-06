@@ -79,8 +79,32 @@ public final class DungeonManager {
     private YamlConfiguration data;
     private BukkitTask task;
 
+    private final Mechanics mech;
+
     public DungeonManager(MirageDungeons plugin) {
         this.plugin = plugin;
+        this.mech = new Mechanics(plugin, this);
+    }
+
+    public Mechanics mechanics() {
+        return mech;
+    }
+
+    /** Ядро запечатано: пока живы стражи печати, его нельзя разрушить ни ломанием, ни взрывом. */
+    public boolean sealed(Dungeon d) {
+        if (d.state != Dungeon.State.ACTIVE || d.sentries <= 0) {
+            return false;
+        }
+        LevelConfig l = levels.get(d.level);
+        if (l == null) {
+            return false;
+        }
+        for (LevelConfig.Mechanic mc : l.mechanics) {
+            if (mc.type == LevelConfig.MechType.SENTRIES && mc.seal) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ загрузка и сохранение
@@ -130,6 +154,7 @@ public final class DungeonManager {
                 d.maxX = s.getInt("max-x");
                 d.maxY = s.getInt("max-y");
                 d.maxZ = s.getInt("max-z");
+                d.sentries = s.getInt("sentries", 0);
                 d.guardX = s.getInt("guard-x");
                 d.guardY = s.getInt("guard-y");
                 d.guardZ = s.getInt("guard-z");
@@ -196,6 +221,7 @@ public final class DungeonManager {
             data.set(p + "guard-x", d.guardX);
             data.set(p + "guard-y", d.guardY);
             data.set(p + "guard-z", d.guardZ);
+            data.set(p + "sentries", d.sentries);
             data.set(p + "state", d.state.name());
             data.set(p + "open-at", d.openAt);
             data.set(p + "created-at", d.createdAt);
@@ -834,8 +860,12 @@ public final class DungeonManager {
         d.maxX = Math.max(pMinX + s.width - 1, cx + r);
         d.minZ = Math.min(pMinZ, cz - r);
         d.maxZ = Math.max(pMinZ + s.length - 1, cz + r);
-        d.minY = w.getMinHeight();
-        d.maxY = w.getMaxHeight() - 1;
+        // Высота региона: rg-height-above >= 0 — регион кончается над крышей схематики (выше можно строиться),
+        // rg-depth-below >= 0 — ограничить глубину под схематикой. -1 — на всю высоту мира, как раньше.
+        d.minY = lvl.rgDepthBelow >= 0 ? Math.max(w.getMinHeight(), pMinY - lvl.rgDepthBelow) : w.getMinHeight();
+        d.maxY = lvl.rgHeightAbove >= 0
+                ? Math.min(w.getMaxHeight() - 1, pMinY + s.height - 1 + lvl.rgHeightAbove)
+                : w.getMaxHeight() - 1;
         d.guardX = Integer.MIN_VALUE;
         d.createdAt = System.currentTimeMillis();
         d.state = Dungeon.State.PASTING;
@@ -980,6 +1010,7 @@ public final class DungeonManager {
         }
         plugin.regions().sync(d, lvl, false);
         d.state = Dungeon.State.ACTIVE;
+        mech.onSpawn(d, lvl, w);
         save();
         plugin.getLogger().info("Появился данж " + d.id + " (уровень " + d.level + ") в "
                 + d.world + " " + d.guardX + " " + d.guardY + " " + d.guardZ);
@@ -1182,7 +1213,7 @@ public final class DungeonManager {
         }
     }
 
-    private Location mobLocation(Dungeon d, World w, int radius, int exclude) {
+    Location mobLocation(Dungeon d, World w, int radius, int exclude) {
         for (int t = 0; t < 20; t++) {
             int x = d.guardX + rnd.nextInt(radius * 2 + 1) - radius;
             int z = d.guardZ + rnd.nextInt(radius * 2 + 1) - radius;
@@ -1203,7 +1234,7 @@ public final class DungeonManager {
         return new Location(w, d.guardX + 0.5, d.guardY + 1 + exclude, d.guardZ + 0.5);
     }
 
-    private LivingEntity spawnMob(Dungeon d, World w, Location loc, LevelConfig.MobSpec spec,
+    LivingEntity spawnMob(Dungeon d, World w, Location loc, LevelConfig.MobSpec spec,
                                   int keys, boolean boss) {
         Entity e;
         try {
@@ -1360,6 +1391,7 @@ public final class DungeonManager {
     // ------------------------------------------------------------------ удаление и откат
 
     public void remove(Dungeon d, boolean rollback, Runnable done) {
+        mech.forget(d);
         World w = Bukkit.getWorld(d.world);
         File snap = new File(plugin.getDataFolder(), "snapshots/" + d.id + ".snap");
         BossBar cb = countdownBars.remove(d.id);
@@ -1511,6 +1543,7 @@ public final class DungeonManager {
                     }
                 }
             }
+            mech.tick(d, lvl, w);
             if (d.boss != null && lvl.boss != null) {
                 updateBossBar(d, lvl, w);
             }
